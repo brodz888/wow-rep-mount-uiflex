@@ -38,6 +38,19 @@ function friendly(e: unknown, who: string): Error {
   return e;
 }
 
+/**
+ * next/image throws (and takes the page down) for any host not listed in next.config.js,
+ * so only pass through URLs from Blizzard's render server.
+ */
+function safeImageUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname === "render.worldofwarcraft.com" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function lookupCharacter(region: Region, realmInput: string, character: string): Promise<LookupResult> {
   const realmSlug = await resolveRealmSlug(region, realmInput).catch((e) => {
     throw friendly(e, `the realm list for ${region.toUpperCase()}`);
@@ -58,14 +71,19 @@ export async function lookupCharacter(region: Region, realmInput: string, charac
   }) as any[];
 
   const assets: { key: string; value: string }[] = media?.assets ?? [];
-  const avatarUrl = assets.find((a) => a.key === "avatar")?.value ?? assets.find((a) => a.key === "main-raw")?.value ?? null;
+  const avatarUrl = safeImageUrl(
+    assets.find((a) => a.key === "avatar")?.value ?? assets.find((a) => a.key === "main-raw")?.value
+  );
 
-  const ownedMountIds = new Set<number>(((mountCollection?.mounts ?? []) as any[]).map((m) => m.mount.id));
-  const cp = summary.covenant_progress;
-  const mounts = crossReferenceMounts(reps.reputations ?? [], dataset as unknown as FactionEntry[], {
+  // Optional chaining throughout: an odd response shape should cost a feature, not the whole page.
+  const ownedMountIds = new Set<number>(
+    ((mountCollection?.mounts ?? []) as any[]).map((m) => m?.mount?.id).filter((id): id is number => typeof id === "number")
+  );
+  const cp = summary?.covenant_progress;
+  const mounts = crossReferenceMounts(reps?.reputations ?? [], dataset as unknown as FactionEntry[], {
     ownedMountIds,
-    playerFaction: summary.faction?.type?.toLowerCase(),
-    covenant: cp ? { covenantId: cp.chosen_covenant.id, renownLevel: cp.renown_level } : null,
+    playerFaction: summary?.faction?.type?.toLowerCase(),
+    covenant: cp?.chosen_covenant?.id ? { covenantId: cp.chosen_covenant.id, renownLevel: cp.renown_level ?? 0 } : null,
   });
 
   return { summary, avatarUrl, mounts };

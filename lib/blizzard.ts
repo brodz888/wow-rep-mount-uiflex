@@ -51,6 +51,8 @@ async function blizzardFetch<T>(
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     next: { revalidate },
+    // Without a timeout a stalled Blizzard request would leave the page loading forever.
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new BlizzardApiError(res.status, path);
   return res.json();

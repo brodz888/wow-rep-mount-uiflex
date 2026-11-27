@@ -23,12 +23,10 @@ export default async function Home({ searchParams }: PageProps) {
     try {
       result = await lookupCharacter(region, realm!, character!);
     } catch (e) {
-      // LookupError messages are written for users; anything else is a bug, so keep details in the server log.
+      // LookupError messages are written for users ("no realm called…"), so show them inline.
+      // Anything else is unexpected: rethrow so app/error.tsx shows the catch-all page.
       if (e instanceof LookupError) error = e.message;
-      else {
-        console.error(e);
-        error = "Something went wrong looking up that character. Try again in a moment.";
-      }
+      else throw e;
     }
   }
 
@@ -58,10 +56,10 @@ export default async function Home({ searchParams }: PageProps) {
             <a href="/" className="text-sm text-muted hover:text-primary transition-colors">← New search</a>
           </div>
           <HeroCard
-            name={result.summary.name}
-            className={result.summary.character_class.name}
-            realm={result.summary.realm.name}
-            race={result.summary.race.name}
+            name={result.summary?.name ?? character!}
+            className={result.summary?.character_class?.name ?? ""}
+            realm={result.summary?.realm?.name ?? realm!}
+            race={result.summary?.race?.name ?? ""}
             avatarUrl={result.avatarUrl}
           />
           <ReputationMountGrid

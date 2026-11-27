@@ -47,7 +47,7 @@ export default function HeroCard({ name, className, realm, race, avatarUrl }: Pr
             style={{ background: `${classColor}22`, color: classColor }}
             aria-hidden="true"
           >
-            {name.charAt(0)}
+            {name?.charAt(0)}
           </div>
         )}
       </div>
