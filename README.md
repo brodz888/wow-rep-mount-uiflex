@@ -6,6 +6,8 @@ renown levels) away from. Mounts the character already owns are marked.
 
 No login needed: it reads public character data from the Blizzard API.
 
+**Live:** <https://wow-rep-mount-uiflex.vercel.app>. Vercel redeploys it on every push to `main`.
+
 ## Run it locally
 
 Requires Node 20+ (Node 22+ for `npm test`).
