@@ -1,5 +1,6 @@
 import { parseRegion, type Region } from "./regions";
 import type { ReputationStanding } from "./types";
+import { normalize, type RealmOption } from "./realmSearch";
 export type { Region };
 
 export const DEFAULT_REGION = parseRegion(process.env.BLIZZARD_REGION);
@@ -106,9 +107,26 @@ interface RealmIndex {
   realms: { name: LocalizedName; slug: string }[];
 }
 
-/** Lowercase, strip accents and everything that isn't a letter or digit: "Mal'Ganis" → "malganis". */
-const normalize = (s: string) =>
-  s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+// No locale → names come back in every language, so "아즈샤라" matches as well as "Azshara".
+// Cached for a day; realms are added or renamed very rarely.
+const getRealmIndex = (region: Region) =>
+  blizzardFetch<RealmIndex>(region, "/data/wow/realm/index", {
+    namespace: `dynamic-${region}`,
+    revalidate: 86400,
+    locale: null,
+  });
+
+const allNames = (n: LocalizedName) => (typeof n === "string" ? [n] : Object.values(n));
+const englishName = (n: LocalizedName) => (typeof n === "string" ? n : n.en_US ?? Object.values(n)[0] ?? "");
+
+/** Every realm in the region, with its English display name, sorted A–Z. Feeds the realm autocomplete. */
+export async function getRealmList(region: Region): Promise<RealmOption[]> {
+  const { realms } = await getRealmIndex(region);
+  return realms
+    .map((r) => ({ name: englishName(r.name), slug: r.slug }))
+    .filter((r) => r.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /**
  * Turn whatever the user typed ("Area 52", "area-52", "Mal'Ganis") into Blizzard's realm slug.
@@ -119,13 +137,7 @@ const normalize = (s: string) =>
 export async function resolveRealmSlug(region: Region, input: string): Promise<string | null> {
   const wanted = normalize(input);
   if (!wanted) return null;
-  // No locale → names come back in every language, so "아즈샤라" works as well as "Azshara".
-  const { realms } = await blizzardFetch<RealmIndex>(region, "/data/wow/realm/index", {
-    namespace: `dynamic-${region}`,
-    revalidate: 86400,
-    locale: null,
-  });
-  const names = (n: LocalizedName) => (typeof n === "string" ? [n] : Object.values(n));
-  const match = realms.find((r) => normalize(r.slug) === wanted || names(r.name).some((n) => normalize(n) === wanted));
+  const { realms } = await getRealmIndex(region);
+  const match = realms.find((r) => normalize(r.slug) === wanted || allNames(r.name).some((n) => normalize(n) === wanted));
   return match?.slug ?? null;
 }

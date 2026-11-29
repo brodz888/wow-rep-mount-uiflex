@@ -53,10 +53,17 @@ app/page.tsx (server component)    ▼
 
 | Failure | What the user sees |
 |---|---|
-| Unknown realm, character not found (404), rate limited (429), Blizzard down (5xx), bad credentials (401/403) | A specific message, with the search form prefilled. These are `LookupError`s, built in `lib/lookup.ts`. |
+| Unknown realm | The normal search page, with the Realm field outlined in red and the message under it. |
+| Character not found (404), rate limited (429), Blizzard down (5xx), bad credentials (401/403) | The normal search page, with an error box above the prefilled form: a bold title saying what happened and a hint saying what to try. |
 | Portrait or mount collection unavailable | The results still show, without a portrait or owned badges. |
 | Anything unexpected, including a Blizzard request stalling past the 10-second timeout | `app/error.tsx`: "Something went wrong! Try searching again." |
 | The root layout itself fails | `app/global-error.tsx`, with the same message. |
+
+The first two rows are `LookupError`s, built in `lib/lookup.ts`. Each carries a
+`FormError` (`title`, `hint` and an optional `field`), which `LookupForm`
+uses to decide where to show the message. In both cases the error is
+announced to screen readers with `role="alert"`, and the realm message is
+linked to its field with `aria-describedby`.
 
 ### Loading
 
@@ -82,6 +89,30 @@ only appear on the first search.
 - **Reduced motion:** respected by Framer Motion (`useReducedMotion`) and
   in CSS.
 
+### Realm autocomplete
+
+`RealmCombobox` fetches `/api/realms?region=…` the first time the field is
+focused. That's the whole region list, about 15 KB for US and EU. From
+then on it filters in the browser on every keystroke, with no request per
+key.
+
+- **Matching** (`suggestRealms` in `lib/realmSearch.ts`): exact match
+  first, then names that start with the typed text, then names with a
+  later word that starts with it ("52" → Area 52). Punctuation and accents
+  are ignored, and there are at most 8 results.
+- **Grey ending:** the rest of the highlighted (or top) suggestion, drawn
+  on a layer behind a transparent input. It only shows when the name
+  literally continues what was typed, ignoring capitals.
+- **Keys:**
+  - Tab or → accepts the grey ending.
+  - ↓/↑ move through the list and Enter picks the highlighted realm.
+  - Esc closes the list.
+  - Clicking or tapping picks a realm.
+- **Accessibility:** follows the ARIA combobox pattern, and a polite live
+  region announces how many realms match.
+- **If the list fails to load,** it's a plain text field. The server's
+  realm matching still accepts anything typed.
+
 ### Caching
 
 - **App token:** cached in memory until shortly before it expires. One
@@ -97,9 +128,12 @@ app/
   page.tsx              Lookup form, or results for the URL's query
   error.tsx             Catch-all error page
   global-error.tsx      Fallback if the root layout fails
+  icon.svg              Favicon (placeholder)
+  api/realms/route.ts   Realm names for the autocomplete (CDN-cached for a day)
   globals.css           Tailwind layers and theme variables
 components/ui/
   LookupForm.tsx        Character, realm and region inputs → query string
+  RealmCombobox.tsx     Realm field with a suggestion list and grey inline completion
   HeroCard.tsx          Portrait, name, class, race and realm, with a class-color glow
   ResultsSkeleton.tsx   Placeholder shown while a lookup is loading
   ReputationMountGrid.tsx  Expansion tabs, mount cards, progress display
@@ -108,6 +142,7 @@ lib/
   lookup.ts             Server only: one lookup end to end, plus friendly errors
   reputations.ts        Pure matching logic: standings + dataset → results
   regions.ts            Region list and parser (safe to import from client code)
+  realmSearch.ts        Realm matching: normalize, suggestRealms, ghostSuffix (client-safe, shared with the server)
   types.ts              Shared types (dataset, standings, results)
   classColors.ts        Class → color table
 data/

@@ -48,6 +48,12 @@ Hills is `grizzly-hills`, and La Croisade écarlate is
 realm's slug and its names in every language. If nothing matches, the user
 sees "No realm called…".
 
+Our own `GET /api/realms?region=us` (`app/api/realms/route.ts`) serves
+the same index to the autocomplete as `[{ name, slug }]`, using English
+names sorted A to Z. It sends `Cache-Control: s-maxage=86400`, so Vercel's
+CDN answers repeat requests. It's the app's only API route, and it returns
+public realm names only, never character data.
+
 ### Character summary
 
 ```

@@ -47,6 +47,7 @@
 - [x] Lighthouse check, mobile simulation on the local production build:
   - [x] Home page: 100 in every category
   - [x] Results page: Performance 97 (held back by the hero card's JavaScript-driven fade-in), 100 in everything else
+- [x] Realm autocomplete: a suggestion dropdown plus grey inline completion (Tab or → to accept), keyboard and screen-reader friendly
 - [x] Deployed on Vercel at https://wow-rep-mount-uiflex.vercel.app, redeployed automatically on every push to `main`
 - [ ] Custom domain (optional)
 

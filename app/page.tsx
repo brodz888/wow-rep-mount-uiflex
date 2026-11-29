@@ -6,7 +6,7 @@ import ReputationMountGrid from "@/components/ui/ReputationMountGrid";
 import ResultsSkeleton from "@/components/ui/ResultsSkeleton";
 import { DEFAULT_REGION } from "@/lib/blizzard";
 import { parseRegion, type Region } from "@/lib/regions";
-import { lookupCharacter, LookupError, type LookupResult } from "@/lib/lookup";
+import { lookupCharacter, LookupError, type FormError, type LookupResult } from "@/lib/lookup";
 
 type SearchParams = Promise<{ character?: string; realm?: string; region?: string }>;
 
@@ -37,15 +37,22 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           <Results character={character} realm={realm} region={region} />
         </Suspense>
       ) : (
-        <>
-          <div className="mb-8 text-center">
-            <h1 className="font-display text-3xl font-semibold text-primary">RepMount</h1>
-            <p className="mt-1 text-sm text-muted">Find every mount you can buy right now.</p>
-          </div>
-          <LookupForm defaultValues={{ character, realm, region }} />
-        </>
+        <SearchView defaultValues={{ character, realm, region }} />
       )}
     </main>
+  );
+}
+
+/** The title and form. Used for the start page and, with an error, when a lookup fails. */
+function SearchView({ defaultValues, error }: { defaultValues: { character?: string; realm?: string; region?: string }; error?: FormError }) {
+  return (
+    <>
+      <div className="mb-8 text-center">
+        <h1 className="font-display text-3xl font-semibold text-primary">RepMount</h1>
+        <p className="mt-1 text-sm text-muted">Find every mount you can buy right now.</p>
+      </div>
+      <LookupForm defaultValues={defaultValues} error={error} />
+    </>
   );
 }
 
@@ -55,18 +62,11 @@ async function Results({ character, realm, region }: { character: string; realm:
   try {
     result = await lookupCharacter(region, realm, character);
   } catch (e) {
-    // LookupError messages are written for users ("no realm called…"), so show them inline.
+    // LookupError messages are written for users ("no realm called…"): show the normal search page
+    // with the message in the form, prefilled so a typo can be fixed without retyping everything.
     // Anything else is unexpected: rethrow so app/error.tsx shows the catch-all page.
     if (!(e instanceof LookupError)) throw e;
-    return (
-      <div className="flex flex-col items-center gap-6 w-full max-w-sm">
-        <h1 className="sr-only">Lookup failed</h1>
-        {/* role="alert" makes screen readers announce the message as soon as it appears */}
-        <p role="alert" className="text-red-400 text-sm text-center">{e.message}</p>
-        {/* Prefilled so a typo can be fixed without retyping everything */}
-        <LookupForm defaultValues={{ character, realm, region }} />
-      </div>
-    );
+    return <SearchView defaultValues={{ character, realm, region }} error={e.details} />;
   }
 
   return (
