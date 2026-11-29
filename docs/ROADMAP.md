@@ -1,70 +1,86 @@
 # Roadmap
 
-## Phase 0 — Foundation ✅
-- [x] Repo scaffold, folder structure, docs
-- [x] Install dependencies, confirm dev server runs
-- [x] Create Battle.net developer client (ID + secret), add to `.env.local`
-- [x] Encode color tokens + class-color lookup table (`lib/classColors.ts`)
+## Done ✅
 
-## Phase 1 — Data layer ✅
-- [x] `lib/blizzard.ts` — client-credentials token fetch/cache, typed
-      helpers for character summary + reputations endpoints
-- [x] `app/api/character/route.ts` — character summary proxy (name, class,
-      realm, avatar)
-- [x] `app/api/reputations/route.ts` — reputations proxy, cross-references
-      standings against dataset, returns `{ available, almostThere }`
-- [x] `data/reputation-mounts.json` — initial seed dataset (4 factions,
-      enough to validate both buckets)
-- [x] `lib/reputations.ts` — pure cross-reference function:
-      standings + dataset → `{ available, almostThere }`
-- [x] `lib/types.ts` — shared TypeScript types (Mount, FactionEntry,
-      ReputationStanding, MountResults)
-- [ ] Verify warband reputation behavior — deferred, test in Phase 3
+**Foundation and UI**
+- [x] Next.js 15 App Router scaffold, Tailwind theme tokens, fonts, class colors
+- [x] Lookup form → shareable URL (`/?character=&realm=&region=`)
+- [x] Hero card with a class-color glow, falling back to the character's initial when there's no portrait
+- [x] Mount grid with expansion tabs, "Available now" and "Almost there" sections, and Framer Motion entrances (reduced-motion aware)
+- [x] Links to Wowhead for each mount (item page) and vendor (NPC page)
 
-## Phase 2 — Core UI ✅
-- [x] Root layout with fonts (Inter + Barlow) + global styles
-- [x] `tailwind.config.js` — custom color tokens + font variables registered
-- [x] `next.config.js` — Blizzard image domain whitelisted
-- [x] `LookupForm` component — character / realm / region inputs,
-      submits → URL query params (`/?character=&realm=&region=`)
-- [x] `HeroCard` component — name, class, realm, race, avatar with
-      class-color ambient glow
-- [x] `ReputationMountGrid` component — two sections (Available Now /
-      Almost There), full mount cards with faction, cost, vendor, zone
-- [x] `page.tsx` — reads URL query params (Next.js 15 async searchParams),
-      fetches all data server-side in parallel, renders form or results
+**Data**
+- [x] Dataset: 89 factions and 175 mounts, each with a Blizzard mount ID, item ID, main vendor, zone and cost
+- [x] Owned-mount detection from the public mount collection (no login needed)
+- [x] Standing logic:
+  - [x] Classic, friendship and custom ladders, matched by rank name
+  - [x] Renown, including covenant renown from the character summary
+  - [x] Alliance- and Horde-only mounts
+- [x] "Almost there": one rank short, or within 2 renown levels, with progress shown
+- [x] Unit tests for the matching logic (`npm test`)
 
-## Phase 3 — The "flex" pass (next)
-- [ ] Framer Motion animations — form fade-out, results fade/slide in,
-      mount card stagger entrance
-- [ ] Polish HeroCard — make class-color glow more impactful
-- [ ] Polish mount cards — hover states, spacing rhythm, border refinement
-- [ ] "Search again" button on results page
-- [ ] Standing tier colors on section headers
-- [ ] Typography and spacing pass
-- [ ] URL-shareable results already implemented via query params ✅
+**Lookup robustness**
+- [x] All four regions (US, EU, KR, TW) work end to end
+- [x] Realm names resolved through Blizzard's realm index, so spaces, apostrophes, accents and localized names work
+- [x] Readable errors with the form prefilled; a catch-all error page for anything unexpected
+- [x] 10-second request timeout; portrait and collection treated as optional
+- [x] Typed Blizzard responses; dead routes, preview page and unused packages removed
 
-## Phase 4 — Ship
-- [ ] Accessibility pass (contrast, reduced-motion, keyboard nav)
-- [ ] Performance pass (image optimization, Lighthouse check)
-- [ ] Deploy to Vercel, set production env vars
-- [ ] Custom domain (if applicable)
+## Next: polish and ship
 
-## Not in scope (for now)
-- Battle.net OAuth login / "already owned" mount filtering (clear upgrade
-  path exists — see `docs/MOUNT-PLANNER.md`)
-- Boss-drop, currency-vendor, rare-spawn, or other mount acquisition types
-- Live-scraping Wowhead or any third-party site
-- Database / persistent storage (static JSON dataset is sufficient for v1)
-- Analytics/tracking
+- [ ] Show-owned toggle, or an "X of Y owned" count per tab
+- [ ] `app/loading.tsx`: a loading state while a lookup runs
+- [ ] Accessibility pass:
+  - [ ] Tab bar as a proper tablist with keyboard support
+  - [ ] Form labels (placeholders aren't labels)
+  - [ ] Contrast check on the dimmed owned cards
+- [ ] Performance check (Lighthouse)
+- [ ] Deploy to Vercel and set the production environment variables
+- [ ] Custom domain (optional)
 
-## Known issues / deferred
-- `blizzard.ts` helper return types are currently `any` — tighten with
-  proper response types before Phase 4
-- `data/reputation-mounts.json` is a minimal seed (4 factions) — expand
-  before shipping
-- Warband reputation behavior unverified — the `/reputations` endpoint
-  may or may not reflect warband-shared standings
+## Future: Battle.net sign-in and mount comments
+
+**Battle.net sign-in (OAuth authorization-code flow)**
+- [ ] A "Sign in with Battle.net" button. The app redirects to
+      `oauth.battle.net/authorize` with scope `wow.profile`, then exchanges
+      the code for a user token.
+- [ ] Session cookie, signed with `SESSION_SECRET`. `iron-session` was in
+      the original plan and was removed while unused; re-add it, or use
+      Auth.js, when this starts.
+- [ ] A character picker from `/profile/user/wow`, so the user chooses
+      their own characters instead of typing name and realm
+- [ ] The public lookup keeps working without signing in
+
+**Mount comments (database)**
+- [ ] Postgres (for example Vercel Postgres or Neon), connected through
+      `DATABASE_URL`
+- [ ] Comments keyed by `mountId`; reading is public, posting requires sign-in
+- [ ] Rough table: `comments(id, mount_id, battle_tag, body, created_at)`
+- [ ] Moderation basics: delete your own comment, a length limit and rate limiting
+
+`.env.local.example` already lists `BLIZZARD_REDIRECT_URI`,
+`SESSION_SECRET` and `DATABASE_URL`, commented out.
+
+## Data follow-ups
+
+See the "Known gaps" section in [DATASET.md](DATASET.md). In short:
+second vendors, a few unverified requirements, and auditing the older
+entries against Wowhead.
+
+## Open questions
+
+- **Warband reputation.** Does the reputations endpoint report
+  account-wide (warband) standing for every character? Check this with
+  two characters on one account.
+- **"Almost there" visibility.** Should it be shown by default, as now, or
+  behind a toggle?
+- **Comparison view.** Compare more than one character at a time?
+
+## Not in scope
+
+- Mounts from drops, achievements, rares or currency-only vendors
+- Live scraping of Wowhead or other third-party sites at runtime
+- Analytics or tracking
 
 ---
-Revisit and reorder freely — this is a plan, not a contract.
+Revisit and reorder freely: this is a plan, not a contract.

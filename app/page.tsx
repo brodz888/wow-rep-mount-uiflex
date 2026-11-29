@@ -56,10 +56,10 @@ export default async function Home({ searchParams }: PageProps) {
             <a href="/" className="text-sm text-muted hover:text-primary transition-colors">← New search</a>
           </div>
           <HeroCard
-            name={result.summary?.name ?? character!}
-            className={result.summary?.character_class?.name ?? ""}
-            realm={result.summary?.realm?.name ?? realm!}
-            race={result.summary?.race?.name ?? ""}
+            name={result.summary.name ?? character!}
+            className={result.summary.character_class?.name ?? ""}
+            realm={result.summary.realm?.name ?? realm!}
+            race={result.summary.race?.name ?? ""}
             avatarUrl={result.avatarUrl}
           />
           <ReputationMountGrid

@@ -1,119 +1,124 @@
 # Architecture
 
 ## Purpose
-A World of Warcraft companion app with one focused feature:
 
-**Reputation Mount Lookup** — enter any character name, realm, and region.
-The app fetches their full faction reputation standings and cross-references
-them against a curated dataset of mounts sold by reputation vendors. The
-result: a clean list of every mount they can purchase right now, plus which
-ones they're close to unlocking (e.g. Revered → Exalted).
+A World of Warcraft companion app with one job: enter a character, realm
+and region, and see which reputation-vendor mounts that character can buy
+today. The result has two groups:
 
-No login required. Everything runs on public Profile API data via
-client-credentials auth.
+- **Available now:** the character meets the vendor's requirement.
+- **Almost there:** one rank short, or within two renown levels.
+
+Mounts the character already owns are dimmed, badged "Owned" and sorted
+last. Each mount links to its Wowhead item page, and each vendor to its
+Wowhead NPC page.
 
 ## Stack
-- **Framework:** Next.js (App Router) + React
-- **Styling:** Tailwind CSS for layout/utility, with a small set of custom
-  CSS variables for theme tokens (color, spacing, easing curves)
-- **Animation:** Framer Motion for page/element transitions; CSS for
-  micro-interactions
-- **Fonts:** next/font for zero-layout-shift custom typography
-- **Auth:** Client-credentials only — app-level token, no user login.
-  The character reputations endpoint is public Profile API data.
-- **Database:** Not needed for v1. The faction→mount dataset lives in
-  `data/reputation-mounts.json` (a static, hand-curated file).
-- **Data sources:** Blizzard Battle.net Profile API for live reputation
-  data; a hand-curated JSON dataset mapping factions to their mount
-  vendors — see `docs/API.md` and `docs/MOUNT-PLANNER.md`
-- **Deployment target:** Vercel
 
-## Auth model
-Everything uses the **client-credentials** flow — the app authenticates
-itself with a Blizzard client ID + secret, gets an app-level access token,
-and uses that to call public Profile API endpoints. The character's owner
-never needs to log in.
+| Concern | Choice |
+|---|---|
+| Framework | Next.js 15 (App Router), React 19, TypeScript |
+| Styling | Tailwind CSS plus CSS variables for theme tokens (`app/globals.css`) |
+| Animation | Framer Motion; respects `prefers-reduced-motion` |
+| Fonts | `next/font`: Barlow (display) and Inter (body) |
+| Data | Blizzard Profile and Game Data APIs, plus a curated JSON dataset |
+| Auth | Client credentials only (an app-level token, no user login yet) |
+| Tests | Node's built-in `node:test` |
+| Deployment target | Vercel |
 
-The character reputations endpoint
-(`/profile/wow/character/{realm}/{name}/reputations`) is public data,
-the same as gear or achievements. Warband-shared reputations appear to
-be reflected here as well (the game server merges them), but this should
-be verified during development.
+## How a lookup works
+
+The whole lookup runs on the server, inside one React Server Component.
+The browser never calls Blizzard and never sees the API credentials.
+
+```
+Browser: LookupForm  ──►  /?character=…&realm=…&region=…
+                                   │
+app/page.tsx (server component)    ▼
+  parseRegion()               bad or missing region → BLIZZARD_REGION
+  lookupCharacter()           lib/lookup.ts
+    resolveRealmSlug()        "Mal'Ganis" → "malganis" via the realm index
+    Promise.all
+      getCharacter            required
+      getReputations          required
+      getCharacterMedia       optional: failure → no portrait
+      getMountCollection      optional: failure → nothing marked owned
+    crossReferenceMounts()    lib/reputations.ts (pure function)
+                                   │
+                                   ▼
+  HeroCard + ReputationMountGrid   client components (animation, tabs)
+```
+
+### Error handling
+
+| Failure | What the user sees |
+|---|---|
+| Unknown realm, character not found (404), rate limited (429), Blizzard down (5xx), bad credentials (401/403) | A specific message, with the search form prefilled. These are `LookupError`s, built in `lib/lookup.ts`. |
+| Portrait or mount collection unavailable | The results still show, without a portrait or owned badges. |
+| Anything unexpected, including a Blizzard request stalling past the 10-second timeout | `app/error.tsx`: "Something went wrong! Try searching again." |
+| The root layout itself fails | `app/global-error.tsx`, with the same message. |
+
+### Caching
+
+- **App token:** cached in memory until shortly before it expires. One
+  token works for all four regions.
+- **Character data:** Next.js fetch cache, `revalidate: 300` (5 minutes).
+- **Realm index:** `revalidate: 86400` (one day).
+
+## Folder structure
+
+```
+app/
+  layout.tsx            Root layout: fonts, metadata, global CSS
+  page.tsx              Lookup form, or results for the URL's query
+  error.tsx             Catch-all error page
+  global-error.tsx      Fallback if the root layout fails
+  globals.css           Tailwind layers and theme variables
+components/ui/
+  LookupForm.tsx        Character, realm and region inputs → query string
+  HeroCard.tsx          Portrait, name, class, race and realm, with a class-color glow
+  ReputationMountGrid.tsx  Expansion tabs, mount cards, progress display
+lib/
+  blizzard.ts           Server only: token, fetch helper, response types, realm resolution
+  lookup.ts             Server only: one lookup end to end, plus friendly errors
+  reputations.ts        Pure matching logic: standings + dataset → results
+  regions.ts            Region list and parser (safe to import from client code)
+  types.ts              Shared types (dataset, standings, results)
+  classColors.ts        Class → color table
+data/
+  reputation-mounts.json   Curated faction → mount dataset (see DATASET.md)
+tests/
+  reputations.test.mjs     Tests for the matching logic
+```
+
+`regions.ts` is separate from `blizzard.ts` on purpose. `LookupForm` is a
+client component, and importing anything from `blizzard.ts` would pull
+server-only code into the browser bundle.
 
 ## Design direction
 
-**Subject:** your WoW character's reputation standing — the audience is
-you, guildmates, or anyone curious what mounts they're sitting on without
-realizing it. The page's job: answer "what can I buy right now?" in five
-seconds.
+**Audience and job:** you, your guildmates, or anyone curious which mounts
+they could already buy. The page should answer "what can I buy right now?"
+in five seconds.
 
-**Why dark + high-contrast fits, specifically:** Azeroth's own UI language
-(obsidian panels, glowing accents, ornate metal borders) is already
-dark-chrome-plus-glow. We're borrowing that logic and executing it with
-SaaS-dashboard restraint — no scrollwork borders, no torch-lit textures.
+**Look:** WoW's own UI language (dark panels, glowing accents) done with
+dashboard restraint: no scrollwork, no textures.
 
-**Color:**
-- `--bg-void: #0A0B0F` — near-black base, slightly blue rather than pure
-  black (Azeroth-night, not generic dark-mode gray)
-- `--surface-raised: #14161D` — card/panel surface, one step up from void
-- `--accent-class: <driven by character class>` — the accent color is set
-  dynamically from the looked-up character's class color (e.g. Death Knight
-  red `#C41E3A`, Druid orange `#FF7C0A`, Priest white `#FFFFFF`, Shaman
-  blue `#0070DE`). The whole palette reacts to whose page it is.
-- `--accent-gold: #C8AA6E` — muted metallic gold, used sparingly for
-  dividers/labels, nodding to WoW's own UI chrome
-- Standing tier colors mirror the in-game reputation bar colors
-  (Neutral/Friendly/Honored/Revered/Exalted) — structure that encodes
-  real information, not decoration.
+- `--bg-void: #0A0B0F`: a near-black, slightly blue base
+- `--surface-raised: #14161D`: cards and panels
+- Class color: the hero card glows in the looked-up character's class color
+- `--accent-gold: #C8AA6E`: used sparingly for labels and links
+- Each expansion tab has its own color, which carries through to its
+  mount cards
+- The "Almost there" heading uses the in-game Revered color
 
-**Type:** a geometric, slightly angular display face for headings (numbers
-and faction names should feel precise, HUD-like), paired with a clean
-neutral sans for body text.
-
-**Layout:** mobile-first stacked cards that reflow into a dashboard grid on
-desktop. The lookup form is the entry point — prominent, centered, minimal.
-Results appear below (or replace the form on mobile).
-
-**Signature element:** the character hero card — name, class, realm — with
-a soft ambient glow in the class accent color. Below it: the mount results
-grid, grouped by "Available now" vs. "Almost there" (Revered).
-
-## Folder structure
-```
-app/
-  layout.tsx                   Root layout (fonts, metadata, providers)
-  page.tsx                     Character lookup form + results
-  api/character/route.ts       Fetches character summary (name, class, etc.)
-  api/reputations/route.ts     Fetches character's full reputation list
-components/
-  ui/                          Small reusable presentational pieces
-  sections/                    HeroCard, ReputationMountGrid, LookupForm
-lib/
-  blizzard.ts                  Client-credentials token fetch/cache + fetch helpers
-  classColors.ts               Class-color lookup table
-  reputations.ts               Cross-reference logic: standings → purchasable mounts
-data/
-  reputation-mounts.json       Curated faction → mount vendor dataset
-public/
-  images/                      Static assets
-styles/                        Global CSS, theme tokens
-docs/                          This planning material
-```
+**Layout:** mobile first. Cards stack in one column and become two from
+the `sm` breakpoint. The form is centered and minimal.
 
 ## Design principles
-1. **Restraint over density.** One clear question answered well.
-2. **Motion with intent.** Animate to guide attention, not as decoration.
-   Respect `prefers-reduced-motion`.
-3. **One typographic voice.** Two font families max (display + body).
-4. **Consistent spacing scale.** Tailwind's default scale everywhere —
-   no one-off pixel values.
-5. **Performance is part of the craft.** Cache Blizzard responses
-   server-side; keep JS light.
 
-## Open questions (fill in as decisions are made)
-- Confirm whether the reputations endpoint reflects warband-shared
-  standings or only character-level standings — test during Phase 1
-- Should "almost there" (Revered) mounts be shown by default, or behind
-  a toggle?
-- Should results be shareable via URL (e.g. `/?character=arthas&realm=stormrage&region=us`)?
-- One character lookup at a time, or a comparison view across multiple?
+1. **Restraint over density.** Answer one question well.
+2. **Motion with intent.** Animate to guide attention, and respect reduced motion.
+3. **One typographic voice.** Two font families, no more.
+4. **Consistent spacing.** Tailwind's default scale, no one-off pixel values.
+5. **Performance is part of the craft.** Cache server-side and keep the client JS light.

@@ -1,120 +1,128 @@
-# Blizzard Battle.net API — integration notes
+# Blizzard Battle.net API: integration notes
 
-## What this gets you
-Two API families matter here:
-- **Profile API** — data tied to a specific character: reputations,
-  equipment, achievements, Mythic+ score, etc. All public — no user
-  login required.
-- **Game Data API** — reference data not tied to a player: faction info,
-  item info, realms, class/spec data.
+All calls live in `lib/blizzard.ts`, which is server only. The response
+types there describe only the fields the app reads.
 
-This app uses **client-credentials auth only**. No user OAuth flow.
-
-## Auth — client credentials (app-level)
+## Auth: client credentials
 
 ```
-POST https://{region}.battle.net/oauth/token
+POST https://oauth.battle.net/token
   grant_type=client_credentials
-  (client ID + secret as HTTP Basic auth)
-→ { access_token, expires_in, ... }
+  (client ID and secret as HTTP Basic auth)
+→ { access_token, expires_in }
 ```
 
-The token is cached server-side and reused until it expires (~24h).
-`lib/blizzard.ts` handles fetch + cache transparently — the rest of the
-app just calls typed helpers and never thinks about tokens.
+- One token works for US, EU, KR and TW.
+- It's cached in memory until 60 seconds before it expires.
 
-## Key endpoints
+## Request conventions
+
+```
+GET https://{region}.api.blizzard.com{path}?namespace={namespace}&locale=en_US
+Authorization: Bearer {token}
+```
+
+- `{region}` is `us`, `eu`, `kr` or `tw`. The UI offers all four.
+- **Namespace:**
+  - `profile-{region}` for character data.
+  - `dynamic-{region}` for the realm index.
+  - `static-{region}` for faction and reputation-tier reference data. The app doesn't call these at runtime; they're only used for dataset maintenance.
+- **Locale:** `en_US` works in every region. Leaving it out returns every
+  localized name as an object, which is what realm matching wants.
+- **Timeout:** every request has a 10-second timeout.
+- **Rate limits:** 36,000 requests an hour and 100 a second per client.
+  The fetch cache (5 minutes for characters) keeps repeat lookups free.
+
+## Endpoints used
+
+### Realm index: resolving what the user typed
+
+```
+GET /data/wow/realm/index        namespace=dynamic-{region}, no locale, cached 1 day
+```
+
+Realm slugs follow no single rule: Azjol-Nerub is `azjolnerub`, Grizzly
+Hills is `grizzly-hills`, and La Croisade écarlate is
+`la-croisade-écarlate`. So `resolveRealmSlug` normalizes the input
+(lowercase, accents and punctuation removed) and compares it with each
+realm's slug and its names in every language. If nothing matches, the user
+sees "No realm called…".
 
 ### Character summary
+
 ```
-GET https://{region}.api.blizzard.com/profile/wow/character/{realm-slug}/{character-name}
-  ?namespace=profile-{region}
-  &locale=en_US
-  Authorization: Bearer {access_token}
+GET /profile/wow/character/{realmSlug}/{name}
 ```
-Returns name, class, level, realm, avatar media key, etc. This is what
-populates the hero card.
 
-### Character reputations
+The app reads:
+- `name`, `character_class.name`, `race.name` and `realm.name` for the hero card.
+- `faction.type` (`ALLIANCE` or `HORDE`) to hide the other faction's mounts.
+- `covenant_progress.chosen_covenant.id` and `renown_level`. Shadowlands
+  covenant renown is **not** in the reputations response, so the app takes
+  it from here, and only for the chosen covenant.
+
+### Reputations
+
 ```
-GET https://{region}.api.blizzard.com/profile/wow/character/{realm-slug}/{character-name}/reputations
-  ?namespace=profile-{region}
-  &locale=en_US
-  Authorization: Bearer {access_token}
+GET /profile/wow/character/{realmSlug}/{name}/reputations
 ```
-Returns an array of every faction the character has standing with:
-```json
-{
-  "reputations": [
-    {
-      "faction": { "id": 2507, "name": "Valdrakken Accord" },
-      "standing": {
-        "raw": 20999,
-        "value": 5999,
-        "max": 6000,
-        "tier": { "id": 6 },
-        "name": "Exalted"
-      }
-    }
-  ]
-}
+
+`standing` comes in two shapes:
+
+```jsonc
+// Rank ladder (classic, friendship, paragon)
+{ "raw": 20999, "value": 5999, "max": 6000, "tier": 7, "name": "Exalted" }
+// Renown
+{ "renown_level": 23, "name": "Renown 23" }
 ```
-`standing.name` is the human-readable tier (Neutral / Friendly / Honored /
-Revered / Exalted). `standing.raw` is the total accumulated value, useful
-for computing progress toward the next tier.
 
-**Warband reputations:** The War Within introduced account-wide "warband"
-reputation that is shared across all characters. Based on available
-evidence the character reputations endpoint reflects the effective standing
-(warband or character, whichever is higher), but **verify this during
-Phase 1 development** — it's the one behavioral assumption that needs a
-real API call to confirm.
+`tier` is an index into **that faction's** ladder, so it can't be compared
+across factions:
+- Classic: Hated is 0 and Exalted is 7.
+- Court of Night: Neutral is 0.
+- The Weaver: Collaborator is 4 and Mastermind is 8.
 
-### Character media (avatar)
+The matching logic therefore compares by rank name first and uses `tier`
+only as a fallback (see DATASET.md). To look up a faction's ladder:
+`/data/wow/reputation-faction/{id}` → `reputation_tiers.id` →
+`/data/wow/reputation-tiers/{id}`.
+
+### Character media (optional)
+
 ```
-GET https://{region}.api.blizzard.com/profile/wow/character/{realm-slug}/{character-name}/character-media
-  ?namespace=profile-{region}
-  &locale=en_US
+GET /profile/wow/character/{realmSlug}/{name}/character-media
 ```
-Returns asset URLs including the character's in-game portrait render.
 
-## What the API can and can't tell us
+The portrait is the `avatar` asset, falling back to `main-raw`. URLs are
+only used if they're on `render.worldofwarcraft.com`, the one image host
+allowed in `next.config.js`. If this call fails, the hero card shows the
+character's initial instead.
 
-| Data | Available? | How |
-|---|---|---|
-| Character reputations (all factions) | Yes | `/reputations` — public, client-credentials |
-| Warband-shared reputation values | Likely yes (verify) | Same endpoint — game server appears to merge them |
-| Which mounts a reputation vendor sells | **No** | No Blizzard endpoint for this — hand-curated dataset, see `docs/MOUNT-PLANNER.md` |
-| Whether the character already owns a mount | **No (without OAuth)** | Collections API requires user login — out of scope for v1 |
-| Character summary, gear, M+ score | Yes | Profile API, public |
+### Mount collection (optional)
 
-The "already owns" gap is a known limitation of the no-login approach.
-The app shows mounts that are *purchasable* based on standing — it can't
-filter out ones already in the collection without OAuth. This is acceptable
-for v1; a "Sign in to filter owned mounts" upgrade path exists if wanted later.
+```
+GET /profile/wow/character/{realmSlug}/{name}/collections/mounts
+```
 
-## Fetching conventions
-- `{region}` is one of `us`, `eu`, `kr`, `tw`
-- `{realm-slug}` and `{character-name}` are lowercase with hyphens,
-  e.g. `area-52`, `thrall`
-- The frontend never calls Blizzard directly — always through our own
-  `/api/*` routes, which set cache headers and shape the response
+`mounts[].mount.id` is matched against each dataset mount's `mountId` to
+mark it **Owned**. This endpoint is public and needs no user login. If it
+fails, nothing is marked owned.
 
-## Rate limits
-36,000 requests/hour, 100/sec per client. Fine for a personal site.
-Cache server-side with Next.js fetch cache (`next: { revalidate: 300 }`)
-so repeated lookups of the same character don't re-hit Blizzard.
+## What the API can't tell us
 
-## Where this lives in the repo
-- `lib/blizzard.ts` — token fetch/cache + typed fetch helpers
-- `app/api/character/route.ts` — character summary proxy
-- `app/api/reputations/route.ts` — reputations proxy + cache
+| Data | Source |
+|---|---|
+| Which mounts a reputation vendor sells, and at what rank | Not in the API. Hand-curated in `data/reputation-mounts.json`. |
+| Vendor NPC, zone and cost | Same: curated, from Wowhead. |
+| A list of the user's own characters | Needs user OAuth (planned; see ROADMAP.md). |
 
-## Env vars needed
+## Environment variables
+
 ```
 BLIZZARD_CLIENT_ID=...
 BLIZZARD_CLIENT_SECRET=...
-BLIZZARD_REGION=us
+BLIZZARD_REGION=us        # default region when a URL doesn't give a valid one
 ```
-No `SESSION_SECRET` or `DATABASE_URL` needed — there's no login and no
-persistent storage in v1.
+
+`.env.local.example` also lists the variables planned for sign-in and
+comments, commented out.

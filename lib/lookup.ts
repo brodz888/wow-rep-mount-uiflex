@@ -6,6 +6,7 @@ import {
   getReputations,
   resolveRealmSlug,
   type CharacterRef,
+  type CharacterSummary,
   type Region,
 } from "./blizzard";
 import { crossReferenceMounts } from "./reputations";
@@ -21,7 +22,7 @@ export class LookupError extends Error {
 }
 
 export interface LookupResult {
-  summary: any;
+  summary: CharacterSummary;
   avatarUrl: string | null;
   mounts: MountResults;
 }
@@ -51,6 +52,12 @@ function safeImageUrl(url: string | undefined): string | null {
   }
 }
 
+/** "ALLIANCE" → "alliance"; anything unexpected (e.g. neutral Pandaren) → no faction filter. */
+function toPlayerFaction(type: string | undefined): "alliance" | "horde" | undefined {
+  const t = type?.toLowerCase();
+  return t === "alliance" || t === "horde" ? t : undefined;
+}
+
 export async function lookupCharacter(region: Region, realmInput: string, character: string): Promise<LookupResult> {
   const realmSlug = await resolveRealmSlug(region, realmInput).catch((e) => {
     throw friendly(e, `the realm list for ${region.toUpperCase()}`);
@@ -68,21 +75,21 @@ export async function lookupCharacter(region: Region, realmInput: string, charac
     getMountCollection(ref).catch(() => null),
   ]).catch((e) => {
     throw friendly(e, who);
-  }) as any[];
+  });
 
-  const assets: { key: string; value: string }[] = media?.assets ?? [];
+  const assets = media?.assets ?? [];
   const avatarUrl = safeImageUrl(
     assets.find((a) => a.key === "avatar")?.value ?? assets.find((a) => a.key === "main-raw")?.value
   );
 
   // Optional chaining throughout: an odd response shape should cost a feature, not the whole page.
   const ownedMountIds = new Set<number>(
-    ((mountCollection?.mounts ?? []) as any[]).map((m) => m?.mount?.id).filter((id): id is number => typeof id === "number")
+    (mountCollection?.mounts ?? []).map((m) => m.mount?.id).filter((id): id is number => typeof id === "number")
   );
-  const cp = summary?.covenant_progress;
-  const mounts = crossReferenceMounts(reps?.reputations ?? [], dataset as unknown as FactionEntry[], {
+  const cp = summary.covenant_progress;
+  const mounts = crossReferenceMounts(reps.reputations ?? [], dataset as unknown as FactionEntry[], {
     ownedMountIds,
-    playerFaction: summary?.faction?.type?.toLowerCase(),
+    playerFaction: toPlayerFaction(summary.faction?.type),
     covenant: cp?.chosen_covenant?.id ? { covenantId: cp.chosen_covenant.id, renownLevel: cp.renown_level ?? 0 } : null,
   });
 

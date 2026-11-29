@@ -1,4 +1,5 @@
 import { parseRegion, type Region } from "./regions";
+import type { ReputationStanding } from "./types";
 export type { Region };
 
 export const DEFAULT_REGION = parseRegion(process.env.BLIZZARD_REGION);
@@ -65,15 +66,40 @@ export interface CharacterRef {
   name: string;
 }
 
+// Response shapes: only the fields this app reads, all optional except where Blizzard
+// always sends them. Like a DTO with unknown properties ignored, and nothing trusted blindly.
+interface Named { name?: string }
+
+export interface CharacterSummary {
+  name: string;
+  character_class?: Named;
+  race?: Named;
+  realm?: Named;
+  faction?: { type?: string }; // "ALLIANCE" | "HORDE"
+  covenant_progress?: { chosen_covenant?: { id?: number }; renown_level?: number };
+}
+
+export interface ReputationsResponse {
+  reputations?: ReputationStanding[];
+}
+
+export interface CharacterMedia {
+  assets?: { key: string; value: string }[];
+}
+
+export interface MountCollection {
+  mounts?: { mount?: { id?: number } }[];
+}
+
 function profile<T>(c: CharacterRef, suffix = "") {
   const path = `/profile/wow/character/${encodeURIComponent(c.realmSlug)}/${encodeURIComponent(c.name.toLowerCase())}${suffix}`;
   return blizzardFetch<T>(c.region, path, { namespace: `profile-${c.region}` });
 }
 
-export const getCharacter = (c: CharacterRef) => profile(c);
-export const getReputations = (c: CharacterRef) => profile(c, "/reputations");
-export const getCharacterMedia = (c: CharacterRef) => profile(c, "/character-media");
-export const getMountCollection = (c: CharacterRef) => profile(c, "/collections/mounts");
+export const getCharacter = (c: CharacterRef) => profile<CharacterSummary>(c);
+export const getReputations = (c: CharacterRef) => profile<ReputationsResponse>(c, "/reputations");
+export const getCharacterMedia = (c: CharacterRef) => profile<CharacterMedia>(c, "/character-media");
+export const getMountCollection = (c: CharacterRef) => profile<MountCollection>(c, "/collections/mounts");
 
 type LocalizedName = string | Record<string, string>;
 interface RealmIndex {
