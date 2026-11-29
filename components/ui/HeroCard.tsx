@@ -35,9 +35,12 @@ export default function HeroCard({ name, className, realm, race, avatarUrl }: Pr
         {avatarUrl ? (
           <Image
             src={avatarUrl}
-            alt={name}
+            alt={`Portrait of ${name}`}
             width={100}
             height={100}
+            // Above the fold and the page's largest image: load it immediately at high priority
+            // instead of next/image's default lazy loading (Lighthouse: it was the 2.6s LCP).
+            priority
             className="block w-full h-full"
           />
         ) : (
@@ -54,7 +57,8 @@ export default function HeroCard({ name, className, realm, race, avatarUrl }: Pr
 
       {/* Info */}
       <div className="flex flex-col gap-0.5">
-        <h2 className="font-display text-xl font-semibold text-primary">{name}</h2>
+        {/* The page's main heading on the results view */}
+        <h1 className="font-display text-xl font-semibold text-primary">{name}</h1>
         <p className="text-sm font-medium" style={{ color: classColor }}>{className}</p>
         <p className="text-xs text-muted">{race} · {realm}</p>
       </div>

@@ -25,6 +25,8 @@ export interface LookupResult {
   summary: CharacterSummary;
   avatarUrl: string | null;
   mounts: MountResults;
+  /** False if the mount collection couldn't be loaded, so "owned" flags are unknown rather than false. */
+  ownedKnown: boolean;
 }
 
 function friendly(e: unknown, who: string): Error {
@@ -93,5 +95,5 @@ export async function lookupCharacter(region: Region, realmInput: string, charac
     covenant: cp?.chosen_covenant?.id ? { covenantId: cp.chosen_covenant.id, renownLevel: cp.renown_level ?? 0 } : null,
   });
 
-  return { summary, avatarUrl, mounts };
+  return { summary, avatarUrl, mounts, ownedKnown: mountCollection !== null };
 }

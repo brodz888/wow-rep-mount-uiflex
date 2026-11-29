@@ -9,8 +9,8 @@ today. The result has two groups:
 - **Available now:** the character meets the vendor's requirement.
 - **Almost there:** one rank short, or within two renown levels.
 
-Mounts the character already owns are dimmed, badged "Owned" and sorted
-last. Each mount links to its Wowhead item page, and each vendor to its
+Mounts the character already owns get a flat card style, an "Owned" badge, and are sorted "Owned" and sorted
+last. Each expansion tab shows owned/total, e.g. "Midnight 3/5". Each mount links to its Wowhead item page, and each vendor to its
 Wowhead NPC page.
 
 ## Stack
@@ -58,6 +58,30 @@ app/page.tsx (server component)    ▼
 | Anything unexpected, including a Blizzard request stalling past the 10-second timeout | `app/error.tsx`: "Something went wrong! Try searching again." |
 | The root layout itself fails | `app/global-error.tsx`, with the same message. |
 
+### Loading
+
+`page.tsx` reads the query, then renders the lookup (`Results`) inside a
+`<Suspense>` boundary keyed by region, realm and character. The skeleton
+streams to the browser immediately and the results replace it when the
+lookup finishes. The key matters: without it, Next.js keeps the previous
+page on screen until the new one is fully ready, so the skeleton would
+only appear on the first search.
+
+### Accessibility
+
+- **Contrast:** all text meets WCAG AA (4.5:1). Each expansion has
+  `fill` (brand color), `text` (a lighter, text-safe variant) and `onFill`
+  (dark or white text on the fill), defined in `ReputationMountGrid.tsx`.
+- **Expansion tabs:** follow the ARIA tablist pattern. Arrow keys,
+  Home and End move between tabs, and only the selected tab is in the Tab
+  order.
+- **Headings:** the character's name is the h1, the sections are h2 and
+  each mount is an h3.
+- **Errors and links:** lookup errors use `role="alert"`, and external
+  links say they open in a new tab.
+- **Reduced motion:** respected by Framer Motion (`useReducedMotion`) and
+  in CSS.
+
 ### Caching
 
 - **App token:** cached in memory until shortly before it expires. One
@@ -77,6 +101,7 @@ app/
 components/ui/
   LookupForm.tsx        Character, realm and region inputs → query string
   HeroCard.tsx          Portrait, name, class, race and realm, with a class-color glow
+  ResultsSkeleton.tsx   Placeholder shown while a lookup is loading
   ReputationMountGrid.tsx  Expansion tabs, mount cards, progress display
 lib/
   blizzard.ts           Server only: token, fetch helper, response types, realm resolution

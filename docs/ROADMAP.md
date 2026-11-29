@@ -28,12 +28,22 @@
 
 ## Next: polish and ship
 
-- [ ] Show-owned toggle, or an "X of Y owned" count per tab
-- [ ] `app/loading.tsx`: a loading state while a lookup runs
-- [ ] Accessibility pass:
-  - [ ] Tab bar as a proper tablist with keyboard support
-  - [ ] Form labels (placeholders aren't labels)
-  - [ ] Contrast check on the dimmed owned cards
+- [x] Owned count on each expansion tab, e.g. "Midnight 3/5" (just the total if the mount collection didn't load)
+- [x] Loading state:
+  - [x] A skeleton of the results streams in behind a keyed `<Suspense>`, so it shows on every lookup
+  - [x] The button changes to "Looking up…" as soon as it's clicked
+- [x] Accessibility pass:
+  - [x] Tab bar is a proper tablist: arrow keys, Home and End, and tabs linked to their panel
+  - [x] Visible form labels and required fields
+  - [x] WCAG AA contrast:
+    - [x] Muted text lightened
+    - [x] Text-safe variants of each expansion color
+    - [x] Owned cards restyled instead of faded
+  - [x] Headings for screen-reader navigation (h1 character, h2 sections, h3 mounts), `role="alert"` on lookup errors, "opens in a new tab" on Wowhead links
+  - [x] Visible keyboard focus ring; reduced motion respected for CSS and Framer Motion
+  - [x] Page title per lookup
+- [ ] Set up ESLint (`npm run lint` currently opens a setup prompt)
+- [ ] Manual check with a screen reader (VoiceOver: Cmd+F5) and keyboard only
 - [ ] Performance check (Lighthouse)
 - [ ] Deploy to Vercel and set the production environment variables
 - [ ] Custom domain (optional)
@@ -69,9 +79,6 @@ entries against Wowhead.
 
 ## Open questions
 
-- **Warband reputation.** Does the reputations endpoint report
-  account-wide (warband) standing for every character? Check this with
-  two characters on one account.
 - **"Almost there" visibility.** Should it be shown by default, as now, or
   behind a toggle?
 - **Comparison view.** Compare more than one character at a time?

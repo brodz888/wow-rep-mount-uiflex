@@ -8,7 +8,7 @@
   --surface-border: #2A2D3E;
   --accent-gold: #C8AA6E;
   --text-primary: #E8E8EA;
-  --text-muted: #5A5C6E;
+  --text-muted: #9194A8; /* 5.6:1 on cards, meets WCAG AA for small text */
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Standing tier colors — mirror WoW in-game rep bar */
@@ -23,4 +23,22 @@ body {
   background: var(--bg-void);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Keyboard focus ring for everything focusable. :focus-visible only shows it for
+ * keyboard use, so mouse clicks don't leave rings on buttons.
+ */
+:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+/* Respect the OS "reduce motion" setting for CSS animations (e.g. the loading pulse). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

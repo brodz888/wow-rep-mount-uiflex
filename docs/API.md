@@ -82,6 +82,13 @@ across factions:
 - Court of Night: Neutral is 0.
 - The Weaver: Collaborator is 4 and Mastermind is 8.
 
+**Warband (account-wide) reputation.** Tested in November 2026 with two
+characters on the same account: their results were nearly identical, and
+the main character had slightly more mounts in some expansions. So the
+response reflects warband-shared standings where a faction is
+account-wide, while factions that are still per character can differ
+between characters.
+
 The matching logic therefore compares by rank name first and uses `tier`
 only as a fallback (see DATASET.md). To look up a faction's ladder:
 `/data/wow/reputation-faction/{id}` → `reputation_tiers.id` →
@@ -105,8 +112,10 @@ GET /profile/wow/character/{realmSlug}/{name}/collections/mounts
 ```
 
 `mounts[].mount.id` is matched against each dataset mount's `mountId` to
-mark it **Owned**. This endpoint is public and needs no user login. If it
-fails, nothing is marked owned.
+mark it **Owned**. This endpoint is public and needs no user login. The
+collection is account-wide, so every character on an account shows the
+same owned mounts; this was confirmed with two characters. If the call
+fails, nothing is marked owned and the expansion tabs show only their total.
 
 ## What the API can't tell us
 

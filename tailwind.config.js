@@ -16,7 +16,7 @@ module.exports = {
         border: "#2A2D3E",
         gold: "#C8AA6E",
         primary: "#E8E8EA",
-        muted: "#5A5C6E",
+        muted: "#9194A8",
         rep: {
           exalted: "#C8AA6E",
           revered: "#4B9CD3",
