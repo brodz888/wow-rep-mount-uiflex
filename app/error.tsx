@@ -17,6 +17,7 @@ export default function Error({ error }: { error: Error & { digest?: string } })
       <h1 className="font-display text-2xl font-semibold text-primary">Something went wrong!</h1>
       <p className="text-sm text-muted">Try searching again.</p>
       {/* A plain link (not router.push) so the next search starts from a clean page load */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full reload is intentional */}
       <a
         href="/"
         className="bg-gold text-void font-display font-semibold rounded-lg px-4 py-3 hover:opacity-90 transition-opacity"

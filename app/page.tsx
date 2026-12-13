@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import type { Metadata } from "next";
 import LookupForm from "@/components/ui/LookupForm";
 import HeroCard from "@/components/ui/HeroCard";
@@ -72,7 +73,7 @@ async function Results({ character, realm, region }: { character: string; realm:
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-2xl">
       <div className="flex items-center justify-between w-full">
-        <a href="/" className="text-sm text-muted hover:text-primary transition-colors">← New search</a>
+        <Link href="/" className="text-sm text-muted hover:text-primary transition-colors">← New search</Link>
       </div>
       <HeroCard
         name={result.summary.name ?? character}
